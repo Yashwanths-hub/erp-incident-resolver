@@ -1,0 +1,53 @@
+services:
+  mock-erpnext:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["uvicorn", "app.erp.mock_erpnext:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - AGENT_MODEL=${AGENT_MODEL:-claude-sonnet-5-5}
+      - TRIAGE_MODEL=${TRIAGE_MODEL:-claude-haiku-5-5}
+      - LLM_MODE=${LLM_MODE:-auto}
+      - DATABASE_URL=${DOCKER_DATABASE_URL:-sqlite:///./data/mini_dodge.db}
+      - ERP_BASE_URL=${DOCKER_ERP_BASE_URL:-http://mock-erpnext:8001}
+      - ERP_READ_API_KEY=${ERP_READ_API_KEY:-read_key_demo}
+      - ERP_READ_API_SECRET=${ERP_READ_API_SECRET:-read_secret_demo}
+      - ERP_WRITE_API_KEY=${ERP_WRITE_API_KEY:-write_key_demo}
+      - ERP_WRITE_API_SECRET=${ERP_WRITE_API_SECRET:-write_secret_demo}
+      - BACKEND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      mock-erpnext:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      - backend
+
+volumes:
+  backend_data:
